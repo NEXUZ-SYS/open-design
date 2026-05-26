@@ -11,10 +11,12 @@ import {
   resolveAppIpcPath,
 } from "@open-design/sidecar";
 import { readProcessStamp } from "@open-design/platform";
+import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { app, dialog } from "electron";
 
 import { readPackagedConfig } from "./config.js";
+import { shouldFallbackToNoSandbox } from "./sandbox-fallback.js";
 import { writePackagedDesktopIdentity } from "./identity.js";
 import {
   PackagedPathAccessError,
@@ -58,7 +60,32 @@ function applyLaunchEnv(base: string, stamp: SidecarStamp): void {
   }
 }
 
+async function applyLinuxSandboxFallback(): Promise<void> {
+  const decision = await shouldFallbackToNoSandbox({
+    platform: process.platform,
+    electronExePath: process.execPath,
+    statFile: async (path) => {
+      try {
+        const s = await stat(path);
+        return { mode: s.mode, uid: s.uid };
+      } catch {
+        return null;
+      }
+    },
+  });
+  if (decision.applied) {
+    app.commandLine.appendSwitch("no-sandbox");
+    process.stderr.write(
+      `[open-design] linux sandbox unavailable (${decision.reason}); ` +
+        `launching with --no-sandbox. Run 'pnpm tools-pack linux install' ` +
+        `or chmod 4755 ${decision.sandboxHelperPath ?? "chrome-sandbox"} as root ` +
+        `to restore the sandbox.\n`,
+    );
+  }
+}
+
 async function main(): Promise<void> {
+  await applyLinuxSandboxFallback();
   const config = await readPackagedConfig();
   const argvStamp = readProcessStamp(process.argv.slice(1), OPEN_DESIGN_SIDECAR_CONTRACT);
   const namespace = argvStamp?.namespace ?? config.namespace;
