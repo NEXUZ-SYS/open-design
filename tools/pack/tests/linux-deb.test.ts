@@ -56,50 +56,61 @@ describe("DEB_DEFAULTS", () => {
   });
 });
 
-import { parseChromeSandboxLine, assertChromeSandboxSuidPreserved } from "../src/linux-deb.js";
+import { postinstHandlesChromeSandbox, assertChromeSandboxHandledByPostinst } from "../src/linux-deb.js";
 
-describe("parseChromeSandboxLine (pure)", () => {
-  it("accepts a well-formed SUID line", () => {
-    const line = "-rwsr-xr-x  root/root      15248  2026-05-26 19:46  ./opt/Open Design/chrome-sandbox";
-    expect(parseChromeSandboxLine(line)).toEqual({ mode: "-rwsr-xr-x", owner: "root/root" });
+describe("postinstHandlesChromeSandbox (pure)", () => {
+  it("accepts a postinst with chmod 4755 on a single-quoted chrome-sandbox path", () => {
+    const postinst = `chmod 4755 '/opt/Open Design/chrome-sandbox' || true\n`;
+    expect(postinstHandlesChromeSandbox(postinst)).toBe(true);
   });
 
-  it("returns null for an empty input", () => {
-    expect(parseChromeSandboxLine("")).toBeNull();
+  it("accepts a postinst with chmod 4755 on a double-quoted chrome-sandbox path", () => {
+    const postinst = `chmod 4755 "/opt/Open Design/chrome-sandbox"\n`;
+    expect(postinstHandlesChromeSandbox(postinst)).toBe(true);
   });
 
-  it("returns null when the line is missing the chrome-sandbox path", () => {
-    expect(parseChromeSandboxLine("-rwsr-xr-x  root/root  …  ./opt/Open Design/Open Design")).toBeNull();
+  it("accepts a postinst with chmod 4755 on an unquoted chrome-sandbox path", () => {
+    const postinst = `chmod 4755 /opt/AnotherApp/chrome-sandbox\n`;
+    expect(postinstHandlesChromeSandbox(postinst)).toBe(true);
+  });
+
+  it("rejects a postinst that only chmods 0755 (no SUID branch)", () => {
+    const postinst = `chmod 0755 '/opt/Open Design/chrome-sandbox'\n`;
+    expect(postinstHandlesChromeSandbox(postinst)).toBe(false);
+  });
+
+  it("rejects a postinst that chmods 4755 on a different file", () => {
+    const postinst = `chmod 4755 '/opt/Open Design/something-else'\n`;
+    expect(postinstHandlesChromeSandbox(postinst)).toBe(false);
+  });
+
+  it("rejects an empty postinst", () => {
+    expect(postinstHandlesChromeSandbox("")).toBe(false);
   });
 });
 
-describe("assertChromeSandboxSuidPreserved", () => {
-  it("does not throw when dpkg-deb output reports -rwsr-xr-x root/root for chrome-sandbox", async () => {
-    const fakeDpkg = async () => "-rwsr-xr-x  root/root      15248  ./opt/Open Design/chrome-sandbox\n";
+describe("assertChromeSandboxHandledByPostinst", () => {
+  it("does not throw when postinst contains chmod 4755 on chrome-sandbox", async () => {
+    const fakeRead = async () => `chmod 4755 '/opt/Open Design/chrome-sandbox' || true\n`;
     await expect(
-      assertChromeSandboxSuidPreserved("/fake/path/open-design.deb", { runDpkgDeb: fakeDpkg }),
+      assertChromeSandboxHandledByPostinst("/fake/path/open-design.deb", { readPostinst: fakeRead }),
     ).resolves.toBeUndefined();
   });
 
-  it("throws when mode lacks the SUID bit", async () => {
-    const fakeDpkg = async () => "-rwxr-xr-x  root/root  ./opt/Open Design/chrome-sandbox\n";
+  it("throws when postinst is missing the chmod 4755 line", async () => {
+    const fakeRead = async () => `chmod 0755 '/opt/Open Design/chrome-sandbox'\n`;
     await expect(
-      assertChromeSandboxSuidPreserved("/fake/path/open-design.deb", { runDpkgDeb: fakeDpkg }),
-    ).rejects.toThrow(/SUID/);
+      assertChromeSandboxHandledByPostinst("/fake/path/open-design.deb", { readPostinst: fakeRead }),
+    ).rejects.toThrow(/chmod 4755/);
   });
 
-  it("throws when owner is not root", async () => {
-    const fakeDpkg = async () => "-rwsr-xr-x  walterfrey/walterfrey  ./opt/Open Design/chrome-sandbox\n";
+  it("throws when postinst cannot be read", async () => {
+    const fakeRead = async () => {
+      throw new Error("control archive missing");
+    };
     await expect(
-      assertChromeSandboxSuidPreserved("/fake/path/open-design.deb", { runDpkgDeb: fakeDpkg }),
-    ).rejects.toThrow(/root/);
-  });
-
-  it("throws when chrome-sandbox is absent from the deb", async () => {
-    const fakeDpkg = async () => "-rwxr-xr-x  root/root  ./opt/Open Design/Open Design\n";
-    await expect(
-      assertChromeSandboxSuidPreserved("/fake/path/open-design.deb", { runDpkgDeb: fakeDpkg }),
-    ).rejects.toThrow(/chrome-sandbox not found/);
+      assertChromeSandboxHandledByPostinst("/fake/path/open-design.deb", { readPostinst: fakeRead }),
+    ).rejects.toThrow(/failed to read postinst/);
   });
 });
 

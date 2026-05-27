@@ -56,48 +56,54 @@ export const DEB_DEFAULTS = {
   maintainer: "Open Design Contributors <hello@open-design.io>",
 } as const;
 
-export function parseChromeSandboxLine(line: string): { mode: string; owner: string } | null {
-  if (!line.includes("/chrome-sandbox")) return null;
-  const tokens = line.trim().split(/\s+/);
-  if (tokens.length < 2) return null;
-  const [mode, owner] = tokens;
-  if (!mode || !owner) return null;
-  return { mode, owner };
-}
-
+// electron-builder ships chrome-sandbox WITHOUT SUID inside data.tar.gz and sets
+// the bit conditionally at install time via an auto-generated postinst that tests
+// whether user namespaces are usable (`unshare --user true`). On AppArmor-restricted
+// distros (Ubuntu/Pop! 24.04+) the test fails and postinst runs `chmod 4755`; on
+// distros with unrestricted userns it runs `chmod 0755` (sandbox uses userns
+// instead of SUID). Our build-time gate asserts the postinst contains the chmod
+// line — if electron-builder ever drops it, we fail the build before shipping a
+// .deb that can leave chrome-sandbox without proper permissions.
 export type AssertChromeSandboxOptions = {
-  runDpkgDeb?: (debPath: string) => Promise<string>;
+  readPostinst?: (debPath: string) => Promise<string>;
 };
 
-async function defaultRunDpkgDeb(debPath: string): Promise<string> {
-  const { stdout } = await execFileAsync("dpkg-deb", ["-c", debPath]);
-  return stdout;
+async function defaultReadPostinst(debPath: string): Promise<string> {
+  const { mkdtemp, readFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = await mkdtemp(join(tmpdir(), "od-deb-postinst-"));
+  try {
+    await execFileAsync("dpkg-deb", ["--control", debPath, dir]);
+    return await readFile(join(dir, "postinst"), "utf8");
+  } finally {
+    await rm(dir, { force: true, recursive: true });
+  }
 }
 
-export async function assertChromeSandboxSuidPreserved(
+const CHROME_SANDBOX_POSTINST_RE = /chmod\s+4755\s+['"]?[^'"]*chrome-sandbox['"]?/;
+
+export function postinstHandlesChromeSandbox(postinst: string): boolean {
+  return CHROME_SANDBOX_POSTINST_RE.test(postinst);
+}
+
+export async function assertChromeSandboxHandledByPostinst(
   debPath: string,
   options: AssertChromeSandboxOptions = {},
 ): Promise<void> {
-  const runDpkgDeb = options.runDpkgDeb ?? defaultRunDpkgDeb;
-  const output = await runDpkgDeb(debPath);
-  const sandboxLine = output.split("\n").find((l) => l.includes("/chrome-sandbox"));
-  if (!sandboxLine) {
-    throw new Error(`assertChromeSandboxSuidPreserved: chrome-sandbox not found in ${debPath}`);
-  }
-  const parsed = parseChromeSandboxLine(sandboxLine);
-  if (parsed == null) {
-    throw new Error(`assertChromeSandboxSuidPreserved: could not parse chrome-sandbox line: ${sandboxLine}`);
-  }
-  if (parsed.mode !== "-rwsr-xr-x") {
+  const readPostinst = options.readPostinst ?? defaultReadPostinst;
+  let postinst: string;
+  try {
+    postinst = await readPostinst(debPath);
+  } catch (err) {
     throw new Error(
-      `assertChromeSandboxSuidPreserved: chrome-sandbox is missing the SUID bit (mode=${parsed.mode}, expected -rwsr-xr-x). ` +
-        `electron-builder regression — block the build. Offending line: ${sandboxLine}`,
+      `assertChromeSandboxHandledByPostinst: failed to read postinst from ${debPath}: ${(err as Error).message}`,
     );
   }
-  if (parsed.owner !== "root/root") {
+  if (!postinstHandlesChromeSandbox(postinst)) {
     throw new Error(
-      `assertChromeSandboxSuidPreserved: chrome-sandbox owner is ${parsed.owner}, expected root/root. ` +
-        `Offending line: ${sandboxLine}`,
+      `assertChromeSandboxHandledByPostinst: postinst does not contain a 'chmod 4755 .* chrome-sandbox' line. ` +
+        `electron-builder may have changed how it handles the sandbox helper — block the build. Postinst follows:\n${postinst}`,
     );
   }
 }
@@ -272,8 +278,9 @@ export async function packLinuxDeb(config: ToolPackConfig): Promise<LinuxDebPack
     );
   }
 
-  // Non-skippable automated gate. Throws if chrome-sandbox lost SUID.
-  await assertChromeSandboxSuidPreserved(debPath);
+  // Non-skippable automated gate. Throws if electron-builder's auto-generated
+  // postinst no longer chmod-4755's chrome-sandbox at install time.
+  await assertChromeSandboxHandledByPostinst(debPath);
 
   return {
     appImagePath: null,
