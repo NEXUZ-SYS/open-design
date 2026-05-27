@@ -1,7 +1,19 @@
 import { execFile } from "node:child_process";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
-import { buildSharedLinuxBuilderConfig } from "./linux/shared.js";
+import type { ToolPackConfig } from "./config.js";
+import {
+  buildSharedLinuxBuilderConfig,
+  buildWorkspaceArtifacts,
+  collectWorkspaceTarballs,
+  copyResourceTree,
+  findBuiltArtifact,
+  readPackagedVersion,
+  resolveLinuxPaths,
+  writeAssembledApp,
+} from "./linux/shared.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -165,5 +177,109 @@ export function buildDebBuilderConfig(input: BuildDebBuilderConfigInput): DebBui
       section: DEB_DEFAULTS.section,
       depends: [...DEB_DEFAULTS.depends],
     },
+  };
+}
+
+export type LinuxDebPackResult = {
+  appImagePath: null;
+  debPath: string | null;
+  outputRoot: string;
+  packageName: string;
+  channel: "stable";
+  to: "deb";
+  containerized: false;
+};
+
+async function readPackagedDescription(workspaceRoot: string): Promise<string> {
+  const pkgJsonPath = join(workspaceRoot, "apps", "packaged", "package.json");
+  const pkg = JSON.parse(await readFile(pkgJsonPath, "utf8")) as { description?: unknown };
+  return typeof pkg.description === "string" && pkg.description.length > 0
+    ? pkg.description
+    : "Open Design";
+}
+
+async function runElectronBuilderDeb(
+  config: ToolPackConfig,
+  configPath: string,
+  appRoot: string,
+  outputRoot: string,
+): Promise<void> {
+  await rm(outputRoot, { force: true, recursive: true });
+  try {
+    await execFileAsync(
+      process.execPath,
+      [
+        config.electronBuilderCliPath,
+        "--linux",
+        "--config",
+        configPath,
+        "--projectDir",
+        appRoot,
+        "--publish",
+        "never",
+      ],
+      { cwd: config.workspaceRoot, env: process.env, maxBuffer: 50 * 1024 * 1024 },
+    );
+  } catch (err) {
+    const e = err as NodeJS.ErrnoException & { stderr?: string; stdout?: string };
+    throw new Error(
+      `electron-builder deb invocation failed (exit ${e.code ?? "?"}). ` +
+        `stderr:\n${e.stderr ?? ""}\nstdout:\n${e.stdout ?? ""}`,
+    );
+  }
+}
+
+export async function packLinuxDeb(config: ToolPackConfig): Promise<LinuxDebPackResult> {
+  const paths = resolveLinuxPaths(config);
+
+  await buildWorkspaceArtifacts(config);
+  const packed = await collectWorkspaceTarballs(config, paths);
+  await copyResourceTree(config, paths);
+  await writeAssembledApp(config, paths, packed);
+
+  const packageName = resolveDebPackageName("stable");
+  const packagedVersion = await readPackagedVersion(config);
+  const productDescription = await readPackagedDescription(config.workspaceRoot);
+
+  const builderConfig = buildDebBuilderConfig({
+    config,
+    paths,
+    packageName,
+    packagedVersion,
+    productDescription,
+  });
+
+  await mkdir(dirname(paths.appBuilderConfigPath), { recursive: true });
+  await writeFile(
+    paths.appBuilderConfigPath,
+    `${JSON.stringify(builderConfig, null, 2)}\n`,
+    "utf8",
+  );
+
+  await runElectronBuilderDeb(
+    config,
+    paths.appBuilderConfigPath,
+    paths.assembledAppRoot,
+    paths.appBuilderOutputRoot,
+  );
+
+  const debPath = await findBuiltArtifact(paths, "deb");
+  if (debPath == null) {
+    throw new Error(
+      `packLinuxDeb: electron-builder completed but no .deb was found in ${paths.appBuilderOutputRoot}.`,
+    );
+  }
+
+  // Non-skippable automated gate. Throws if chrome-sandbox lost SUID.
+  await assertChromeSandboxSuidPreserved(debPath);
+
+  return {
+    appImagePath: null,
+    debPath,
+    outputRoot: paths.appBuilderOutputRoot,
+    packageName,
+    channel: "stable",
+    to: "deb",
+    containerized: false,
   };
 }
