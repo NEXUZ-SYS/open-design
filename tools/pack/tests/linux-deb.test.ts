@@ -55,3 +55,50 @@ describe("DEB_DEFAULTS", () => {
     expect(DEB_DEFAULTS.maintainer).toMatch(/.+ <.+@.+>/);
   });
 });
+
+import { parseChromeSandboxLine, assertChromeSandboxSuidPreserved } from "../src/linux-deb.js";
+
+describe("parseChromeSandboxLine (pure)", () => {
+  it("accepts a well-formed SUID line", () => {
+    const line = "-rwsr-xr-x  root/root      15248  2026-05-26 19:46  ./opt/Open Design/chrome-sandbox";
+    expect(parseChromeSandboxLine(line)).toEqual({ mode: "-rwsr-xr-x", owner: "root/root" });
+  });
+
+  it("returns null for an empty input", () => {
+    expect(parseChromeSandboxLine("")).toBeNull();
+  });
+
+  it("returns null when the line is missing the chrome-sandbox path", () => {
+    expect(parseChromeSandboxLine("-rwsr-xr-x  root/root  …  ./opt/Open Design/Open Design")).toBeNull();
+  });
+});
+
+describe("assertChromeSandboxSuidPreserved", () => {
+  it("does not throw when dpkg-deb output reports -rwsr-xr-x root/root for chrome-sandbox", async () => {
+    const fakeDpkg = async () => "-rwsr-xr-x  root/root      15248  ./opt/Open Design/chrome-sandbox\n";
+    await expect(
+      assertChromeSandboxSuidPreserved("/fake/path/open-design.deb", { runDpkgDeb: fakeDpkg }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("throws when mode lacks the SUID bit", async () => {
+    const fakeDpkg = async () => "-rwxr-xr-x  root/root  ./opt/Open Design/chrome-sandbox\n";
+    await expect(
+      assertChromeSandboxSuidPreserved("/fake/path/open-design.deb", { runDpkgDeb: fakeDpkg }),
+    ).rejects.toThrow(/SUID/);
+  });
+
+  it("throws when owner is not root", async () => {
+    const fakeDpkg = async () => "-rwsr-xr-x  walterfrey/walterfrey  ./opt/Open Design/chrome-sandbox\n";
+    await expect(
+      assertChromeSandboxSuidPreserved("/fake/path/open-design.deb", { runDpkgDeb: fakeDpkg }),
+    ).rejects.toThrow(/root/);
+  });
+
+  it("throws when chrome-sandbox is absent from the deb", async () => {
+    const fakeDpkg = async () => "-rwxr-xr-x  root/root  ./opt/Open Design/Open Design\n";
+    await expect(
+      assertChromeSandboxSuidPreserved("/fake/path/open-design.deb", { runDpkgDeb: fakeDpkg }),
+    ).rejects.toThrow(/chrome-sandbox not found/);
+  });
+});

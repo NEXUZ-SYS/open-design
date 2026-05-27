@@ -1,3 +1,8 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
+
 export type DebChannel = "stable";
 
 export function resolveDebPackageName(channel: string): string {
@@ -34,3 +39,49 @@ export const DEB_DEFAULTS = {
   priority: "optional",
   maintainer: "Open Design Contributors <hello@open-design.io>",
 } as const;
+
+export function parseChromeSandboxLine(line: string): { mode: string; owner: string } | null {
+  if (!line.includes("/chrome-sandbox")) return null;
+  const tokens = line.trim().split(/\s+/);
+  if (tokens.length < 2) return null;
+  const [mode, owner] = tokens;
+  if (!mode || !owner) return null;
+  return { mode, owner };
+}
+
+export type AssertChromeSandboxOptions = {
+  runDpkgDeb?: (debPath: string) => Promise<string>;
+};
+
+async function defaultRunDpkgDeb(debPath: string): Promise<string> {
+  const { stdout } = await execFileAsync("dpkg-deb", ["-c", debPath]);
+  return stdout;
+}
+
+export async function assertChromeSandboxSuidPreserved(
+  debPath: string,
+  options: AssertChromeSandboxOptions = {},
+): Promise<void> {
+  const runDpkgDeb = options.runDpkgDeb ?? defaultRunDpkgDeb;
+  const output = await runDpkgDeb(debPath);
+  const sandboxLine = output.split("\n").find((l) => l.includes("/chrome-sandbox"));
+  if (!sandboxLine) {
+    throw new Error(`assertChromeSandboxSuidPreserved: chrome-sandbox not found in ${debPath}`);
+  }
+  const parsed = parseChromeSandboxLine(sandboxLine);
+  if (parsed == null) {
+    throw new Error(`assertChromeSandboxSuidPreserved: could not parse chrome-sandbox line: ${sandboxLine}`);
+  }
+  if (parsed.mode !== "-rwsr-xr-x") {
+    throw new Error(
+      `assertChromeSandboxSuidPreserved: chrome-sandbox is missing the SUID bit (mode=${parsed.mode}, expected -rwsr-xr-x). ` +
+        `electron-builder regression — block the build. Offending line: ${sandboxLine}`,
+    );
+  }
+  if (parsed.owner !== "root/root") {
+    throw new Error(
+      `assertChromeSandboxSuidPreserved: chrome-sandbox owner is ${parsed.owner}, expected root/root. ` +
+        `Offending line: ${sandboxLine}`,
+    );
+  }
+}
