@@ -11,6 +11,7 @@ import {
   resolveAppIpcPath,
 } from "@open-design/sidecar";
 import { readProcessStamp } from "@open-design/platform";
+import { readFileSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { app, dialog } from "electron";
@@ -60,10 +61,30 @@ function applyLaunchEnv(base: string, stamp: SidecarStamp): void {
   }
 }
 
+function readInstallSourceFromAppPackage(): "deb" | "appimage" | undefined {
+  try {
+    // `app.getAppPath()` resolves to the directory containing the packaged
+    // app's `package.json`. `extraMetadata.installSource` is injected by
+    // electron-builder (see `buildDebBuilderConfig` in `tools/pack/src/linux-deb.ts`).
+    // Read synchronously because this runs BEFORE `app.whenReady()` — switching
+    // command-line flags after Chromium boots is too late.
+    const pkgPath = join(app.getAppPath(), "package.json");
+    const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { installSource?: unknown };
+    if (pkg.installSource === "deb" || pkg.installSource === "appimage") {
+      return pkg.installSource;
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function applyLinuxSandboxFallback(): Promise<void> {
+  const installSource = readInstallSourceFromAppPackage();
   const decision = await shouldFallbackToNoSandbox({
     platform: process.platform,
     electronExePath: process.execPath,
+    installSource,
     statFile: async (path) => {
       try {
         const s = await stat(path);
@@ -73,6 +94,32 @@ async function applyLinuxSandboxFallback(): Promise<void> {
       }
     },
   });
+  if (decision.refuse) {
+    // .deb install path: do NOT silently downgrade to --no-sandbox. Surface a
+    // dialog and exit so the regression (broken SUID after dpkg install) is
+    // visible to the user and to packaging maintainers.
+    const helper = decision.sandboxHelperPath ?? "(unknown)";
+    const remediation =
+      `Open Design cannot start: the chrome-sandbox helper is missing the SUID root permission.\n\n` +
+      `Reason: ${decision.reason}.\n` +
+      `Helper path: ${helper}.\n\n` +
+      `Repair with:\n` +
+      `  sudo chown root:root "${helper}"\n` +
+      `  sudo chmod 4755 "${helper}"\n\n` +
+      `If this just happened after a fresh install, please report the regression — the .deb shipped with these permissions and dpkg should have preserved them.`;
+    try {
+      dialog.showErrorBox("Open Design — sandbox unavailable", remediation);
+    } catch {
+      // Dialog may fail in headless environments; fall through to stderr + exit.
+    }
+    process.stderr.write(
+      `[open-design] linux sandbox unavailable (${decision.reason}); ` +
+        `refusing to launch because this build was installed via .deb. ` +
+        `Repair chrome-sandbox at ${helper} (chown root:root + chmod 4755) ` +
+        `or reinstall the package.\n`,
+    );
+    process.exit(1);
+  }
   if (decision.applied) {
     app.commandLine.appendSwitch("no-sandbox");
     process.stderr.write(
