@@ -49,7 +49,9 @@ export const DEB_DEFAULTS = {
     "libuuid1",
     "libsecret-1-0",
   ],
-  section: "misc",
+  // electron-builder calls Debian's "Section" field `packageCategory` in its config.
+  // The final .deb still exposes this as `Section:` in dpkg-deb -I output.
+  packageCategory: "misc",
   priority: "optional",
   maintainer: "Open Design Contributors <hello@open-design.io>",
 } as const;
@@ -132,7 +134,7 @@ export type DebBuilderConfig = {
   deb: {
     packageName: string;
     priority: "optional";
-    section: "misc";
+    packageCategory: "misc";
     depends: string[];
   };
   nodeGypRebuild: false;
@@ -174,7 +176,7 @@ export function buildDebBuilderConfig(input: BuildDebBuilderConfigInput): DebBui
     deb: {
       packageName,
       priority: DEB_DEFAULTS.priority,
-      section: DEB_DEFAULTS.section,
+      packageCategory: DEB_DEFAULTS.packageCategory,
       depends: [...DEB_DEFAULTS.depends],
     },
   };

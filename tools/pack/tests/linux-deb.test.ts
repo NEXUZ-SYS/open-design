@@ -46,8 +46,8 @@ describe("DEB_DEFAULTS", () => {
     expect(entry).toBe("libgtk-3-0 (>= 3.24)");
   });
 
-  it("uses section 'misc' and priority 'optional'", () => {
-    expect(DEB_DEFAULTS.section).toBe("misc");
+  it("uses packageCategory 'misc' (Debian Section) and priority 'optional'", () => {
+    expect(DEB_DEFAULTS.packageCategory).toBe("misc");
     expect(DEB_DEFAULTS.priority).toBe("optional");
   });
 
@@ -151,9 +151,9 @@ describe("buildDebBuilderConfig", () => {
     expect(cfg.deb.packageName).toBe("open-design");
   });
 
-  it("sets deb.section='misc' and deb.priority='optional' from DEB_DEFAULTS", () => {
+  it("sets deb.packageCategory='misc' and deb.priority='optional' from DEB_DEFAULTS (electron-builder maps packageCategory → Debian Section)", () => {
     const cfg = buildDebBuilderConfig(makeBuildInput());
-    expect(cfg.deb.section).toBe("misc");
+    expect(cfg.deb.packageCategory).toBe("misc");
     expect(cfg.deb.priority).toBe("optional");
   });
 
