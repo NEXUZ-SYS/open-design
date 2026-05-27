@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { resolveToolPackConfig } from "../src/config.js";
+import { resolveToolPackBuildOutput, resolveToolPackConfig } from "../src/config.js";
 
 const savedTelemetryRelayUrl = process.env.OPEN_DESIGN_TELEMETRY_RELAY_URL;
 const savedPosthogKey = process.env.POSTHOG_KEY;
@@ -81,5 +81,17 @@ describe("resolveToolPackConfig PostHog analytics", () => {
     process.env.POSTHOG_HOST = "https://eu.i.posthog.com///";
     const config = resolveToolPackConfig("mac");
     expect(config.posthogHost).toBe("https://eu.i.posthog.com");
+  });
+});
+
+describe("resolveToolPackBuildOutput — linux deb", () => {
+  it("accepts 'deb' as a valid linux build output", () => {
+    expect(resolveToolPackBuildOutput("linux", "deb")).toBe("deb");
+  });
+
+  it("still accepts 'all', 'appimage', and 'dir' as before", () => {
+    expect(resolveToolPackBuildOutput("linux", "all")).toBe("all");
+    expect(resolveToolPackBuildOutput("linux", "appimage")).toBe("appimage");
+    expect(resolveToolPackBuildOutput("linux", "dir")).toBe("dir");
   });
 });

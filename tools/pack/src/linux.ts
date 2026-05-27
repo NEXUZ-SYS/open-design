@@ -301,7 +301,14 @@ export type LinuxPackResult = {
   containerized: boolean;
 };
 
-export async function packLinux(config: ToolPackConfig): Promise<LinuxPackResult> {
+export async function packLinux(
+  config: ToolPackConfig,
+): Promise<LinuxPackResult | import("./linux-deb.js").LinuxDebPackResult> {
+  if (config.to === "deb") {
+    const { packLinuxDeb } = await import("./linux-deb.js");
+    return packLinuxDeb(config);
+  }
+
   if (config.containerized) {
     await runBuildInContainer(config);
     const paths = resolveLinuxPaths(config);
