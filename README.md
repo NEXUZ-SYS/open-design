@@ -77,7 +77,7 @@ OD stands on four open-source shoulders:
 | **Deployable to** | Local (`pnpm tools-dev`) · Vercel web layer · packaged Electron desktop app for macOS (Apple Silicon, plus Intel x64 ZIP builds verified on Monterey) and Windows (x64) — download from [open-design.ai](https://open-design.ai/) or the [latest release](https://github.com/nexu-io/open-design/releases) |
 | **License** | Apache-2.0 |
 
-Linux AppImage packaging is available through the optional release lane and is covered by the Linux packaged smoke workflow, but public stable downloads remain gated until the release maintainers enable the Linux stable lane.
+Linux packaging is available through the optional release lane in two formats — AppImage (`pnpm tools-pack linux build --to appimage`) for portable, dependency-free distribution, and `.deb` (`pnpm tools-pack linux build --to deb`) for Debian/Ubuntu-family system installs via `sudo dpkg -i` or `sudo apt install ./...deb`. The `.deb` build runs an automated chrome-sandbox SUID gate (`assertChromeSandboxHandledByPostinst`) and the packaged runtime refuses to launch with `--no-sandbox` when installed from a `.deb` whose sandbox helper was tampered with. Both targets are covered by the Linux packaged smoke workflow; public stable downloads remain gated until the release maintainers enable the Linux stable lane.
 
 [acd2]: https://github.com/VoltAgent/awesome-design-md
 [ads]: https://github.com/bergside/awesome-design-skills
