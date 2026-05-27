@@ -1,6 +1,8 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
+import { buildSharedLinuxBuilderConfig } from "./linux/shared.js";
+
 const execFileAsync = promisify(execFile);
 
 export type DebChannel = "stable";
@@ -84,4 +86,84 @@ export async function assertChromeSandboxSuidPreserved(
         `Offending line: ${sandboxLine}`,
     );
   }
+}
+
+export type DebBuilderConfig = {
+  appId: string;
+  artifactName: string;
+  asar: false;
+  buildDependenciesFromSource: false;
+  compression: "maximum";
+  directories: { app: string; output: string; buildResources: string };
+  electronVersion: string;
+  electronDist: string;
+  executableName: string;
+  extraMetadata: {
+    main: "./main.cjs";
+    name: "open-design-packaged-app";
+    productName: string;
+    version: string;
+    installSource: "deb";
+    odToolsPackRuntimeRoot?: string;
+  };
+  extraResources: Array<{ from: string; to: string }>;
+  files: ["**/*", "!**/node_modules/.bin", "!**/node_modules/electron{,/**/*}"];
+  icon: string;
+  linux: {
+    target: ["deb"];
+    icon: string;
+    category: "Development";
+    synopsis: "Open Design";
+    maintainer: string;
+    description: string;
+  };
+  deb: {
+    packageName: string;
+    priority: "optional";
+    section: "misc";
+    depends: string[];
+  };
+  nodeGypRebuild: false;
+  npmRebuild: false;
+  productName: string;
+};
+
+export type BuildDebBuilderConfigInput = {
+  config: Parameters<typeof buildSharedLinuxBuilderConfig>[0]["config"];
+  paths: Parameters<typeof buildSharedLinuxBuilderConfig>[0]["paths"];
+  packageName: string;
+  packagedVersion: string;
+  productDescription: string;
+};
+
+export function buildDebBuilderConfig(input: BuildDebBuilderConfigInput): DebBuilderConfig {
+  const { config, paths, packageName, packagedVersion, productDescription } = input;
+  const base = buildSharedLinuxBuilderConfig({
+    config,
+    paths,
+    packagedVersion,
+    artifactNameTemplate: "${name}_${version}_${arch}.${ext}",
+  });
+  const baseExtraMetadata = base.extraMetadata as DebBuilderConfig["extraMetadata"];
+  return {
+    ...(base as Omit<DebBuilderConfig, "linux" | "deb" | "extraMetadata">),
+    extraMetadata: {
+      ...baseExtraMetadata,
+      installSource: "deb",
+    },
+    linux: {
+      target: ["deb"],
+      icon: base.icon as string,
+      category: "Development",
+      synopsis: "Open Design",
+      maintainer: DEB_DEFAULTS.maintainer,
+      description: productDescription,
+    },
+    deb: {
+      packageName,
+      priority: DEB_DEFAULTS.priority,
+      section: DEB_DEFAULTS.section,
+      depends: [...DEB_DEFAULTS.depends],
+    },
+  };
 }

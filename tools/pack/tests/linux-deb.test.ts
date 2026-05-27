@@ -102,3 +102,95 @@ describe("assertChromeSandboxSuidPreserved", () => {
     ).rejects.toThrow(/chrome-sandbox not found/);
   });
 });
+
+import {
+  buildDebBuilderConfig,
+  type BuildDebBuilderConfigInput,
+  type DebBuilderConfig,
+} from "../src/linux-deb.js";
+
+function makeBuildInput(): BuildDebBuilderConfigInput {
+  return {
+    config: {
+      electronDistPath: "/cache/electron-dist",
+      electronVersion: "v34.0.1",
+      portable: false,
+      roots: { runtime: { namespaceBaseRoot: "/tmp/od-base" } },
+    },
+    paths: {
+      appBuilderOutputRoot: "/out/builder",
+      assembledAppRoot: "/out/assembled",
+      packagedConfigPath: "/out/open-design-config.json",
+      resourceRoot: "/out/resources/open-design",
+    },
+    packageName: "open-design",
+    packagedVersion: "0.8.0",
+    productDescription: "Open Design — local-first design product.",
+  } as BuildDebBuilderConfigInput;
+}
+
+describe("buildDebBuilderConfig", () => {
+  it("returns a DebBuilderConfig with linux.target = ['deb']", () => {
+    const cfg: DebBuilderConfig = buildDebBuilderConfig(makeBuildInput());
+    expect(cfg.linux.target).toEqual(["deb"]);
+  });
+
+  it("sets extraMetadata.installSource to 'deb' (load-bearing for runtime refuse-mode)", () => {
+    const cfg = buildDebBuilderConfig(makeBuildInput());
+    expect(cfg.extraMetadata.installSource).toBe("deb");
+  });
+
+  it("uses PRODUCT_NAME for productName and executableName", () => {
+    const cfg = buildDebBuilderConfig(makeBuildInput());
+    expect(cfg.productName).toBe("Open Design");
+    expect(cfg.executableName).toBe("Open Design");
+  });
+
+  it("propagates the resolved packageName into deb.packageName", () => {
+    const cfg = buildDebBuilderConfig(makeBuildInput());
+    expect(cfg.deb.packageName).toBe("open-design");
+  });
+
+  it("sets deb.section='misc' and deb.priority='optional' from DEB_DEFAULTS", () => {
+    const cfg = buildDebBuilderConfig(makeBuildInput());
+    expect(cfg.deb.section).toBe("misc");
+    expect(cfg.deb.priority).toBe("optional");
+  });
+
+  it("forwards DEB_DEFAULTS.depends into deb.depends (versioned bounds present)", () => {
+    const cfg = buildDebBuilderConfig(makeBuildInput());
+    expect(cfg.deb.depends.find((d) => d.startsWith("libnss3"))).toBe("libnss3 (>= 3.49)");
+    expect(cfg.deb.depends.find((d) => d.startsWith("libgtk-3-0"))).toBe("libgtk-3-0 (>= 3.24)");
+  });
+
+  it("strips a 'v' prefix from electronVersion", () => {
+    const input = makeBuildInput();
+    input.config.electronVersion = "v34.0.1";
+    expect(buildDebBuilderConfig(input).electronVersion).toBe("34.0.1");
+  });
+
+  it("leaves an already-clean electronVersion intact (no-prefix branch)", () => {
+    const input = makeBuildInput();
+    input.config.electronVersion = "34.0.1";
+    expect(buildDebBuilderConfig(input).electronVersion).toBe("34.0.1");
+  });
+
+  it("uses the Debian-conformant artifactName template", () => {
+    const cfg = buildDebBuilderConfig(makeBuildInput());
+    expect(cfg.artifactName).toBe("${name}_${version}_${arch}.${ext}");
+  });
+
+  it("includes odToolsPackRuntimeRoot when portable=false", () => {
+    const input = makeBuildInput();
+    input.config.portable = false;
+    const cfg = buildDebBuilderConfig(input);
+    expect(cfg.extraMetadata.odToolsPackRuntimeRoot).toBe("/tmp/od-base");
+  });
+
+  it("omits odToolsPackRuntimeRoot when portable=true", () => {
+    const input = makeBuildInput();
+    input.config.portable = true;
+    const cfg = buildDebBuilderConfig(input);
+    expect(cfg.extraMetadata.odToolsPackRuntimeRoot).toBeUndefined();
+  });
+});
