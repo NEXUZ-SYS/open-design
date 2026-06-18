@@ -12,6 +12,7 @@ Follow the root `AGENTS.md` and `tools/AGENTS.md` first. This tool owns the repo
 - Linux AppImage build/install/start/stop/logs/uninstall/cleanup smoke commands.
 - Linux headless (no-Electron) install/start/stop via `--headless` flag on `install`, `start`, and `stop`.
 - Linux containerized builds via `electronuserland/builder` Docker image for distro-agnostic glibc compat.
+- Linux `.deb` build via `tools-pack linux build --to deb`. Stable channel only (channel-aware naming is deferred). Build pipeline runs an automated SUID-preservation gate (`assertChromeSandboxSuidPreserved`) — if `chrome-sandbox` loses the `-rwsr-xr-x root/root` permissions, the build fails before the .deb is reported. Install via `sudo dpkg -i open-design_<version>_amd64.deb`; `tools-pack linux install` continues to manage AppImage-only.
 - Consuming sidecar/process/path primitives from `@open-design/sidecar-proto`, `@open-design/sidecar`, and `@open-design/platform`.
 
 ## Does not own

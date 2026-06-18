@@ -105,3 +105,52 @@ describe("shouldFallbackToNoSandbox", () => {
     expect(result.sandboxHelperPath).toBe("/tmp/.mount_Open AbC/chrome-sandbox");
   });
 });
+
+describe("shouldFallbackToNoSandbox — installSource=deb", () => {
+  it("returns refuse=true when deb-installed and sandbox helper is missing", async () => {
+    const result = await shouldFallbackToNoSandbox({
+      platform: "linux",
+      electronExePath: "/opt/Open Design/Open Design",
+      installSource: "deb",
+      statFile: async () => null,
+    });
+    expect(result.refuse).toBe(true);
+    expect(result.applied).toBe(false);
+    expect(result.reason).toBe("sandbox-helper-missing");
+  });
+
+  it("returns refuse=true when deb-installed and SUID is missing", async () => {
+    const result = await shouldFallbackToNoSandbox({
+      platform: "linux",
+      electronExePath: "/opt/Open Design/Open Design",
+      installSource: "deb",
+      statFile: async () => ({ mode: 0o755, uid: 0 }),
+    });
+    expect(result.refuse).toBe(true);
+    expect(result.applied).toBe(false);
+    expect(result.reason).toBe("sandbox-helper-not-suid-root");
+  });
+
+  it("does NOT refuse when deb-installed and SUID is correct", async () => {
+    const result = await shouldFallbackToNoSandbox({
+      platform: "linux",
+      electronExePath: "/opt/Open Design/Open Design",
+      installSource: "deb",
+      statFile: async () => ({ mode: 0o4000 | 0o755, uid: 0 }),
+    });
+    expect(result.refuse).toBeFalsy();
+    expect(result.applied).toBe(false);
+    expect(result.reason).toBe("sandbox-helper-ok");
+  });
+
+  it("does NOT refuse when installSource is absent (AppImage path) — silent --no-sandbox applies as before", async () => {
+    const result = await shouldFallbackToNoSandbox({
+      platform: "linux",
+      electronExePath: "/tmp/.mount_Open AbC/Open Design",
+      statFile: async () => ({ mode: 0o755, uid: 0 }),
+    });
+    expect(result.refuse).toBeFalsy();
+    expect(result.applied).toBe(true);
+    expect(result.reason).toBe("sandbox-helper-not-suid-root");
+  });
+});
