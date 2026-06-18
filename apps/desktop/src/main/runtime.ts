@@ -3,7 +3,7 @@ import { appendFile, mkdir, realpath, stat, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { BrowserWindow, dialog, ipcMain, screen, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, screen, shell } from "electron";
 import {
   DESKTOP_UPDATE_CHANNELS,
   DESKTOP_UPDATE_MODES,
@@ -16,6 +16,7 @@ import type { OpenDesignHostActionResult, OpenDesignHostUpdaterActionOptions } f
 
 import { createElectronPdfTarget, exportPdfFromHtml, savePrintReadyDocumentAsPdf } from "./pdf-export.js";
 import type { PrintReadyPdfOptions } from "./pdf-export.js";
+import { resolveSplashStrings } from "./splash-i18n.js";
 import type { DesktopUpdater } from "./updater.js";
 
 /**
@@ -293,6 +294,13 @@ export type DesktopRuntimeOptions = {
   // secret to mint a fresh token after re-handshaking with the daemon.
   desktopAuthSecret?: Buffer | null;
   discoverUrl(): Promise<string | null>;
+  /**
+   * When set, enables the packaged startup timeout: if the app URL has not
+   * loaded within this many ms (or after MAX_LOAD_FAILURES load failures), the
+   * window swaps to the error splash with a Restart button. tools-dev omits
+   * this so a slow Next.js compile never false-positives into an error.
+   */
+  startupDeadlineMs?: number;
   /**
    * Round-7 (lefarcen P2 @ runtime.ts:336): packaged desktop loads the
    * renderer from `od://app/`, which only resolves through Electron's
@@ -633,40 +641,6 @@ const MAC_WINDOW_CHROME_CSS = `
   }
 `;
 
-function createPendingHtml(): string {
-  return `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html>
-<html>
-  <head>
-    <title>Open Design</title>
-    <style>
-      body {
-        align-items: center;
-        background: #05070d;
-        color: #f7f7fb;
-        display: flex;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-        height: 100vh;
-        justify-content: center;
-        margin: 0;
-      }
-      main {
-        background: rgba(255, 255, 255, 0.08);
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        border-radius: 24px;
-        padding: 32px;
-      }
-      p { color: #aeb7d5; margin: 12px 0 0; }
-    </style>
-  </head>
-  <body>
-    <main>
-      <h1>Open Design</h1>
-      <p>Waiting for the web runtime URL…</p>
-    </main>
-  </body>
-</html>`)}`;
-}
-
 export const SPLASH_RESTART_SENTINEL = "od-splash://restart";
 
 export type SplashState = "loading" | "error";
@@ -755,6 +729,21 @@ export function createSplashHtml(strings: import("./splash-i18n.js").SplashStrin
   </body>
 </html>`;
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+}
+
+export const MAX_LOAD_FAILURES = 5;
+
+export function shouldShowErrorSplash(input: {
+  startupDeadlineMs: number | undefined;
+  elapsedMs: number;
+  loadFailureCount: number;
+  loaded: boolean;
+}): boolean {
+  if (input.startupDeadlineMs == null) return false;
+  if (input.loaded) return false;
+  if (input.elapsedMs >= input.startupDeadlineMs) return true;
+  if (input.loadFailureCount >= MAX_LOAD_FAILURES) return true;
+  return false;
 }
 
 function normalizeScreenshotPath(filePath: string): string {
@@ -1304,6 +1293,14 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions): Prom
     return { action: "deny" };
   });
 
+  window.webContents.on("will-navigate", (event, navUrl) => {
+    if (navUrl === SPLASH_RESTART_SENTINEL) {
+      event.preventDefault();
+      app.relaunch();
+      app.exit(0);
+    }
+  });
+
   window.webContents.on("will-navigate", (event, url) => {
     if (!isHttpUrl(url) || url === currentUrl) return;
     const currentOrigin = currentUrl ? new URL(currentUrl).origin : null;
@@ -1389,9 +1386,37 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions): Prom
     void persistRendererEntry(entry);
   });
 
-  await window.loadURL(createPendingHtml());
+  const splashStrings = resolveSplashStrings(app.getLocale());
+  const startedAt = Date.now();
+  let loadFailureCount = 0;
+  let loaded = false;
+  let errorShown = false;
+
+  await window.loadURL(createSplashHtml(splashStrings, "loading"));
   showWindowButtons(window);
   ensureWindowVisible(window);
+
+  const setStage = (text: string) => {
+    if (loaded || errorShown || window.isDestroyed()) return;
+    const js = `(() => { const el = document.getElementById('od-splash-status'); if (el) el.textContent = ${JSON.stringify(text)}; })();`;
+    void window.webContents.executeJavaScript(js).catch(() => {});
+  };
+
+  const maybeShowError = async (): Promise<boolean> => {
+    if (errorShown || window.isDestroyed()) return errorShown;
+    const show = shouldShowErrorSplash({
+      startupDeadlineMs: options.startupDeadlineMs,
+      elapsedMs: Date.now() - startedAt,
+      loadFailureCount,
+      loaded,
+    });
+    if (show) {
+      errorShown = true;
+      await window.loadURL(createSplashHtml(splashStrings, "error"));
+      showWindowButtons(window);
+    }
+    return errorShown;
+  };
 
   const schedule = (delayMs: number) => {
     if (stopped) return;
@@ -1407,22 +1432,33 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions): Prom
       const url = await options.discoverUrl();
       if (url != null && url !== currentUrl) {
         pendingUrl = url;
-        await window.loadURL(url);
-        currentUrl = url;
-        pendingUrl = null;
-        showWindowButtons(window);
-        const nextPetUrl = desktopPetUrl(url);
-        if (!petWindow.isDestroyed() && nextPetUrl !== currentPetUrl) {
-          await petWindow.loadURL(nextPetUrl);
-          currentPetUrl = nextPetUrl;
+        try {
+          await window.loadURL(url);
+          loaded = true;
+          currentUrl = url;
+          pendingUrl = null;
+          showWindowButtons(window);
+          const nextPetUrl = desktopPetUrl(url);
+          if (!petWindow.isDestroyed() && nextPetUrl !== currentPetUrl) {
+            await petWindow.loadURL(nextPetUrl);
+            currentPetUrl = nextPetUrl;
+          }
+        } catch (loadErr) {
+          loadFailureCount += 1;
+          pendingUrl = null;
+          console.error("desktop web load failed", loadErr);
+          if (await maybeShowError()) return;
         }
       } else if (url == null) {
         pendingUrl = null;
+        setStage(splashStrings.preparing);
+        if (await maybeShowError()) return;
       }
       schedule(url == null ? PENDING_POLL_MS : RUNNING_POLL_MS);
     } catch (error) {
       pendingUrl = null;
       console.error("desktop web discovery failed", error);
+      if (await maybeShowError()) return;
       schedule(PENDING_POLL_MS);
     }
   };
