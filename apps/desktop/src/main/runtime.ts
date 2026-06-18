@@ -667,6 +667,96 @@ function createPendingHtml(): string {
 </html>`)}`;
 }
 
+export const SPLASH_RESTART_SENTINEL = "od-splash://restart";
+
+export type SplashState = "loading" | "error";
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export function createSplashHtml(strings: import("./splash-i18n.js").SplashStrings, state: SplashState): string {
+  const body =
+    state === "loading"
+      ? `
+    <main>
+      <h1>Open Design</h1>
+      <div class="od-splash-spinner" aria-hidden="true"></div>
+      <p id="od-splash-status">${escapeHtml(strings.starting)}</p>
+    </main>`
+      : `
+    <main>
+      <div class="od-splash-error-glyph" aria-hidden="true">⚠️</div>
+      <h1>${escapeHtml(strings.errorTitle)}</h1>
+      <p>${escapeHtml(strings.errorBody)}</p>
+      <button type="button" onclick="location.href='${escapeHtml(SPLASH_RESTART_SENTINEL)}'">${escapeHtml(strings.restart)}</button>
+    </main>`;
+
+  const html = `<!doctype html>
+<html>
+  <head>
+    <title>Open Design</title>
+    <style>
+      body {
+        align-items: center;
+        background: #05070d;
+        color: #f7f7fb;
+        display: flex;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        height: 100vh;
+        justify-content: center;
+        margin: 0;
+      }
+      main {
+        align-items: center;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 32px 40px;
+        text-align: center;
+      }
+      h1 { font-size: 18px; margin: 0; }
+      p { color: #aeb7d5; margin: 0; }
+      button {
+        background: #3b82f6;
+        border: 0;
+        border-radius: 10px;
+        color: #fff;
+        cursor: pointer;
+        font-size: 14px;
+        margin-top: 8px;
+        padding: 10px 20px;
+      }
+      .od-splash-error-glyph { font-size: 32px; }${
+        state === "loading"
+          ? `
+      .od-splash-spinner {
+        animation: od-splash-spin 0.9s linear infinite;
+        border: 3px solid rgba(255, 255, 255, 0.18);
+        border-radius: 50%;
+        border-top-color: #3b82f6;
+        height: 28px;
+        width: 28px;
+      }
+      @keyframes od-splash-spin { to { transform: rotate(360deg); } }`
+          : ""
+      }
+    </style>
+  </head>
+  <body>${body}
+  </body>
+</html>`;
+  return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+}
+
 function normalizeScreenshotPath(filePath: string): string {
   return isAbsolute(filePath) ? filePath : resolve(process.cwd(), filePath);
 }
