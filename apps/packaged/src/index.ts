@@ -35,6 +35,15 @@ import { startPackagedSidecars } from "./sidecars.js";
 
 let packagedLogger: PackagedDesktopLogger | null = null;
 
+/**
+ * Packaged startup timeout handed to `runDesktopMain` via
+ * `DesktopRuntimeOptions.startupDeadlineMs`. If the app URL has not loaded
+ * within this many ms (or after the desktop runtime's MAX_LOAD_FAILURES load
+ * failures), the window swaps to the error splash with a Restart button.
+ * tools-dev omits this so a slow Next.js compile never false-positives.
+ */
+export const PACKAGED_STARTUP_DEADLINE_MS = 30000;
+
 function createPackagedDesktopStamp(namespace: string): SidecarStamp {
   return {
     app: APP_KEYS.DESKTOP,
@@ -193,6 +202,7 @@ async function main(): Promise<void> {
       return sidecars.daemon.url;
     },
     preloadPath: join(app.getAppPath(), "preload.cjs"),
+    startupDeadlineMs: PACKAGED_STARTUP_DEADLINE_MS,
     update: {
       currentVersion: config.appVersion,
       downloadRoot: paths.updateRoot,
@@ -200,15 +210,22 @@ async function main(): Promise<void> {
   });
 }
 
-void main().catch((error: unknown) => {
-  if (error instanceof PackagedPathAccessError) {
-    try {
-      dialog.showErrorBox(error.title, error.message);
-    } catch {
-      // Fall through to console logging + process exit.
+// Only run the packaged entry when launched as the real Electron process.
+// Under vitest, importing this module to assert on exported constants must not
+// execute main() — it would crash against the mocked `electron` and call
+// process.exit(1). VITEST is set by the vitest runner; it is never set in the
+// packaged runtime, so production behaviour is preserved exactly.
+if (process.env.VITEST == null) {
+  void main().catch((error: unknown) => {
+    if (error instanceof PackagedPathAccessError) {
+      try {
+        dialog.showErrorBox(error.title, error.message);
+      } catch {
+        // Fall through to console logging + process exit.
+      }
     }
-  }
-  packagedLogger?.error("packaged runtime failed", { error });
-  console.error("packaged runtime failed", error);
-  process.exit(1);
-});
+    packagedLogger?.error("packaged runtime failed", { error });
+    console.error("packaged runtime failed", error);
+    process.exit(1);
+  });
+}

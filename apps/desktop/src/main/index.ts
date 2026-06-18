@@ -83,6 +83,14 @@ export type DesktopMainOptions = {
    */
   discoverDaemonUrl?: () => Promise<string | null>;
   preloadPath?: string;
+  /**
+   * Forwarded to `DesktopRuntimeOptions.startupDeadlineMs`. When set, enables
+   * the packaged startup timeout: if the app URL has not loaded within this
+   * many ms (or after MAX_LOAD_FAILURES load failures), the window swaps to the
+   * error splash with a Restart button. tools-dev omits this so a slow Next.js
+   * compile never false-positives into an error.
+   */
+  startupDeadlineMs?: number;
   update?: {
     currentVersion?: string | null;
     downloadRoot?: string | null;
@@ -376,6 +384,7 @@ export async function runDesktopMain(
     registerDesktopAuthWithDaemon: () => registerDesktopAuthWithDaemon(runtime, desktopAuthSecret),
     rendererLogPath,
     requestQuit: shutdownAndExit,
+    startupDeadlineMs: options.startupDeadlineMs,
     updater,
   });
   disposeMenu = installDesktopMenu(runtime);
