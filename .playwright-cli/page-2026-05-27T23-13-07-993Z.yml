@@ -1,0 +1,11 @@
+- generic [ref=e2]:
+  - generic [ref=e3]: ☉
+  - generic [ref=e4]: Erro 401
+  - heading "Voce precisa entrar para ver este aplicacao" [level=1] [ref=e5]
+  - paragraph [ref=e6]: Este aplicacao e privado. Faca login para verificar se voce tem permissao. Caso ja tenha um link compartilhado especifico, use-o em vez deste.
+  - generic [ref=e7]:
+    - link "Entrar" [ref=e8] [cursor=pointer]:
+      - /url: /web/login?redirect=/nxz/a/nocoffee-ops%3Ftoken%3Dfalse
+    - link "Ir para o sistema" [ref=e9] [cursor=pointer]:
+      - /url: /web
+  - generic [ref=e10]: Se voce acredita que isso e um erro, fale com o administrador do espaco.

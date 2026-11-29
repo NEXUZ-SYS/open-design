@@ -1,0 +1,262 @@
+{
+  "version": 1,
+  "generatedAt": "2026-05-23T13:59:14.839Z",
+  "source": "manual",
+  "stack": {
+    "primaryLanguage": "typescript",
+    "languages": [
+      "typescript",
+      "javascript"
+    ],
+    "frameworks": [
+      "next.js",
+      "react",
+      "express",
+      "electron",
+      "vitest",
+      "playwright"
+    ],
+    "buildTools": [
+      "pnpm-workspace",
+      "tsx",
+      "tsc"
+    ],
+    "testFrameworks": [
+      "vitest",
+      "playwright",
+      "node-test"
+    ],
+    "packageManager": "pnpm"
+  },
+  "sensors": [
+    {
+      "id": "guard",
+      "name": "Repo guard",
+      "description": "Style policy, dependency spec, JS allowlist, style-policy.test.ts",
+      "severity": "critical",
+      "command": "pnpm guard",
+      "script": "guard"
+    },
+    {
+      "id": "typecheck",
+      "name": "Workspace typecheck",
+      "description": "pnpm -r --workspace-concurrency=4 --if-present run typecheck + tsc on scripts",
+      "severity": "critical",
+      "command": "pnpm typecheck",
+      "script": "typecheck"
+    },
+    {
+      "id": "web-typecheck",
+      "name": "Web typecheck",
+      "description": "Typecheck only @open-design/web",
+      "severity": "high",
+      "command": "pnpm --filter @open-design/web typecheck"
+    },
+    {
+      "id": "web-test",
+      "name": "Web Vitest",
+      "description": "Run Vitest suite in apps/web/tests",
+      "severity": "high",
+      "command": "pnpm --filter @open-design/web test"
+    },
+    {
+      "id": "web-build",
+      "name": "Web build",
+      "description": "Build apps/web (Next.js)",
+      "severity": "high",
+      "command": "pnpm --filter @open-design/web build"
+    },
+    {
+      "id": "daemon-typecheck",
+      "name": "Daemon typecheck",
+      "description": "Typecheck only @open-design/daemon",
+      "severity": "high",
+      "command": "pnpm --filter @open-design/daemon typecheck"
+    },
+    {
+      "id": "daemon-test",
+      "name": "Daemon Vitest",
+      "description": "Run Vitest suite in apps/daemon/tests",
+      "severity": "high",
+      "command": "pnpm --filter @open-design/daemon test"
+    },
+    {
+      "id": "daemon-build",
+      "name": "Daemon build",
+      "description": "Build apps/daemon (produces od bin)",
+      "severity": "high",
+      "command": "pnpm --filter @open-design/daemon build"
+    },
+    {
+      "id": "desktop-typecheck",
+      "name": "Desktop typecheck",
+      "description": "Typecheck only @open-design/desktop",
+      "severity": "medium",
+      "command": "pnpm --filter @open-design/desktop typecheck"
+    },
+    {
+      "id": "desktop-build",
+      "name": "Desktop build",
+      "description": "Build Electron host shell",
+      "severity": "medium",
+      "command": "pnpm --filter @open-design/desktop build"
+    },
+    {
+      "id": "packaged-typecheck",
+      "name": "Packaged typecheck",
+      "description": "Typecheck only @open-design/packaged",
+      "severity": "medium",
+      "command": "pnpm --filter @open-design/packaged typecheck"
+    },
+    {
+      "id": "packaged-build",
+      "name": "Packaged build",
+      "description": "Build the packaged Electron entry",
+      "severity": "medium",
+      "command": "pnpm --filter @open-design/packaged build"
+    },
+    {
+      "id": "contracts-typecheck",
+      "name": "Contracts typecheck",
+      "description": "Typecheck @open-design/contracts (pure TS DTOs)",
+      "severity": "high",
+      "command": "pnpm --filter @open-design/contracts typecheck"
+    },
+    {
+      "id": "host-test",
+      "name": "Host package Vitest",
+      "description": "Run host bridge tests",
+      "severity": "medium",
+      "command": "pnpm --filter @open-design/host test"
+    },
+    {
+      "id": "sidecar-proto-test",
+      "name": "Sidecar proto Vitest",
+      "description": "Run sidecar-proto tests (business protocol)",
+      "severity": "high",
+      "command": "pnpm --filter @open-design/sidecar-proto test"
+    },
+    {
+      "id": "sidecar-test",
+      "name": "Sidecar runtime Vitest",
+      "description": "Run sidecar generic runtime tests",
+      "severity": "high",
+      "command": "pnpm --filter @open-design/sidecar test"
+    },
+    {
+      "id": "platform-test",
+      "name": "Platform Vitest",
+      "description": "Run platform OS-process primitive tests",
+      "severity": "high",
+      "command": "pnpm --filter @open-design/platform test"
+    },
+    {
+      "id": "tools-dev-build",
+      "name": "tools-dev build",
+      "description": "Build @open-design/tools-dev (lifecycle CLI)",
+      "severity": "medium",
+      "command": "pnpm --filter @open-design/tools-dev build"
+    },
+    {
+      "id": "tools-pack-build",
+      "name": "tools-pack build",
+      "description": "Build @open-design/tools-pack (packaging CLI)",
+      "severity": "medium",
+      "command": "pnpm --filter @open-design/tools-pack build"
+    },
+    {
+      "id": "tools-pr-build",
+      "name": "tools-pr build",
+      "description": "Build @open-design/tools-pr (PR-duty wrapper)",
+      "severity": "medium",
+      "command": "pnpm --filter @open-design/tools-pr build"
+    },
+    {
+      "id": "tools-serve-build",
+      "name": "tools-serve build",
+      "description": "Build @open-design/tools-serve (fixture services)",
+      "severity": "medium",
+      "command": "pnpm --filter @open-design/tools-serve build"
+    },
+    {
+      "id": "i18n-check",
+      "name": "i18n key check",
+      "description": "Validate that every Dict key is present in all 18 locales",
+      "severity": "high",
+      "command": "pnpm i18n:check",
+      "script": "i18n:check"
+    },
+    {
+      "id": "i18n-coverage",
+      "name": "i18n coverage report",
+      "description": "Generate per-locale translation coverage report",
+      "severity": "low",
+      "command": "pnpm i18n:coverage",
+      "script": "i18n:coverage"
+    },
+    {
+      "id": "tools-dev-check",
+      "name": "tools-dev preflight check",
+      "description": "Validate local prerequisites before starting the stack",
+      "severity": "medium",
+      "command": "pnpm tools-dev check"
+    },
+    {
+      "id": "tools-dev-status",
+      "name": "tools-dev status (JSON)",
+      "description": "Probe current daemon/web/desktop runtime status",
+      "severity": "low",
+      "command": "pnpm tools-dev status --json"
+    },
+    {
+      "id": "tools-dev-logs",
+      "name": "tools-dev logs (JSON)",
+      "description": "Stream tools-dev logs as JSON",
+      "severity": "low",
+      "command": "pnpm tools-dev logs --json"
+    },
+    {
+      "id": "tools-dev-inspect-desktop",
+      "name": "tools-dev inspect desktop status",
+      "description": "Inspect desktop runtime via sidecar IPC",
+      "severity": "low",
+      "command": "pnpm tools-dev inspect desktop status --json"
+    },
+    {
+      "id": "e2e-specs",
+      "name": "E2E specs (Vitest)",
+      "description": "Run all e2e/specs core-capability regressions",
+      "severity": "high",
+      "command": "pnpm --filter @open-design/e2e test specs"
+    },
+    {
+      "id": "e2e-tests",
+      "name": "E2E tests (Vitest)",
+      "description": "Run all e2e/tests hotspot suites",
+      "severity": "medium",
+      "command": "pnpm --filter @open-design/e2e test tests"
+    },
+    {
+      "id": "e2e-typecheck",
+      "name": "E2E typecheck",
+      "description": "Typecheck the e2e workspace",
+      "severity": "medium",
+      "command": "pnpm --filter @open-design/e2e typecheck"
+    },
+    {
+      "id": "nix-update-hash",
+      "name": "Nix pnpm-deps hash",
+      "description": "Regenerate nix/pnpm-deps.nix after lockfile changes",
+      "severity": "medium",
+      "command": "pnpm nix:update-hash",
+      "script": "nix:update-hash"
+    },
+    {
+      "id": "install",
+      "name": "pnpm install",
+      "description": "Refresh workspace links after manifest or bin changes",
+      "severity": "medium",
+      "command": "pnpm install"
+    }
+  ]
+}
